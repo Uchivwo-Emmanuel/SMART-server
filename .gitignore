@@ -35,3 +35,4 @@ build/
 # Ignore security-sensitive files
 security.env
 .env
+DEPLOYMENT.md

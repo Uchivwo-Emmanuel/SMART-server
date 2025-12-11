@@ -1,4 +1,3 @@
-// src/main/kotlin/org/example/smartserver/config/SecurityConfig.kt
 package org.example.smartserver.config
 
 import org.example.smartserver.security.JwtCookieFilter
@@ -30,44 +29,45 @@ class SecurityConfig(
         csrfHandler.setCsrfRequestAttributeName("_csrf")
 
         return http
-            .cors { cors ->
-                cors.configurationSource(corsConfigurationSource())
-            }
-            .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED) }
+            .cors { it.configurationSource(corsConfigurationSource()) }
+            .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .csrf {
-                it.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                val csrfCookieRepository = CookieCsrfTokenRepository.withHttpOnlyFalse()
+                csrfCookieRepository.setCookieCustomizer { cookie ->
+                    cookie
+                        .sameSite("Lax")      // ✅ Changed to Lax (same-site)
+                        .secure(true)          // still needed for HTTPS
+                        .httpOnly(false)       // so JS can read it
+                        .path("/")
+                }
+                it.csrfTokenRepository(csrfCookieRepository)
                     .csrfTokenRequestHandler(csrfHandler)
                 it.ignoringRequestMatchers(
                     "/api/auth/signup",
                     "/api/auth/login",
                     "/api/auth/logout",
-                    "api/csrf"
+                    "/api/csrf"
                 )
             }
             .addFilterBefore(jwtCookieFilter, UsernamePasswordAuthenticationFilter::class.java)
             .authorizeHttpRequests {
-                // public endpoints
-                it.requestMatchers(HttpMethod.POST,  "/api/auth/login").permitAll()
-                it.requestMatchers(HttpMethod.POST,  "/api/auth/signup").permitAll()
-                it.requestMatchers(HttpMethod.POST,  "/api/auth/logout").permitAll()
-                it.requestMatchers(HttpMethod.GET,  "/api/csrf").permitAll()
+                it.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                it.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                it.requestMatchers(HttpMethod.POST, "/api/auth/signup").permitAll()
+                it.requestMatchers(HttpMethod.POST, "/api/auth/logout").permitAll()
+                it.requestMatchers(HttpMethod.GET, "/api/csrf").permitAll()
 
-                //Private User/Admin Endpoints
-                it.requestMatchers(HttpMethod.GET,"/api/auth/me").authenticated()
-
-                // Protected financial endpoints
+                // protected endpoints
+                it.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                 it.requestMatchers(HttpMethod.GET, "/api/items").authenticated()
                 it.requestMatchers(HttpMethod.POST, "/api/items").authenticated()
                 it.requestMatchers(HttpMethod.GET, "/api/items/**").authenticated()
                 it.requestMatchers(HttpMethod.PUT, "/api/items/**").authenticated()
                 it.requestMatchers(HttpMethod.PATCH, "/api/items/**").authenticated()
                 it.requestMatchers(HttpMethod.DELETE, "/api/items/**").authenticated()
-                // Add to SecurityConfig.kt authorizeHttpRequests block
                 it.requestMatchers(HttpMethod.POST, "/api/stock/items/**").authenticated()
                 it.requestMatchers(HttpMethod.PUT, "/api/stock/**").authenticated()
                 it.requestMatchers(HttpMethod.GET, "/api/stock/items/**").authenticated()
-
-                // In the authorizeHttpRequests block of SecurityConfig.kt
                 it.requestMatchers(HttpMethod.POST, "/api/transactions/place-order").authenticated()
                 it.requestMatchers(HttpMethod.GET, "/api/transactions").authenticated()
                 it.requestMatchers(HttpMethod.GET, "/api/transactions/**").authenticated()
@@ -80,13 +80,18 @@ class SecurityConfig(
 
     @Bean
     fun corsConfigurationSource(): CorsConfigurationSource {
-        val configuration = CorsConfiguration()
-        configuration.allowedOrigins = listOf("http://localhost:5173") // React dev server
-        configuration.allowedMethods = listOf("GET", "POST", "PUT", "DELETE", "OPTIONS")
-        configuration.allowedHeaders = listOf("Content-Type", "X-XSRF-TOKEN")
-        configuration.allowCredentials = true // Required for cookies
-        configuration.exposedHeaders = listOf("X-XSRF-TOKEN") // Expose CSRF header to frontend
-
+        val configuration = CorsConfiguration().apply {
+            // Only allow same-origin + localhost dev
+            allowedOrigins = listOf(
+                "http://localhost:5173",
+                "https://smart-salesapp.name.ng"  // ✅ NO TRAILING SPACES
+                // Remove Vercel origin if you're not using it
+            )
+            allowedMethods = listOf("GET", "POST", "PUT", "DELETE", "OPTIONS")
+            allowedHeaders = listOf("*")
+            allowCredentials = true
+            exposedHeaders = listOf("X-XSRF-TOKEN")
+        }
         val source = UrlBasedCorsConfigurationSource()
         source.registerCorsConfiguration("/**", configuration)
         return source

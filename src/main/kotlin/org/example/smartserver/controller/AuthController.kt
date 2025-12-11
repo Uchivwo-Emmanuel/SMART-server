@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Size
+import org.example.smartserver.configUtil.ConfigUtility
 import org.example.smartserver.dto.*
 import org.example.smartserver.entity.User
 import org.example.smartserver.repository.UserRepository
@@ -26,7 +27,8 @@ class AuthController(
     private val passwordEncoder: PasswordEncoder,
     private val jwtUtil: JwtUtil,
     private val userRepo: UserRepository,
-    private val cloudinaryService: CloudinaryService
+    private val cloudinaryService: CloudinaryService,
+    private val configUtil: ConfigUtility,
 ) {
 
     /* ---------------------  LOGIN  --------------------- */
@@ -45,10 +47,10 @@ class AuthController(
         val token = jwtUtil.generate(user.appUserEmail)
         val cookie = Cookie("jwt", token).apply {
             isHttpOnly = true
-            secure = false // true in production with HTTPS
+            secure = configUtil.secured // true in production with HTTPS
             path = "/"
             maxAge = jwtUtil.expirationSeconds.toInt()
-            setAttribute("SameSite", "Strict")
+            setAttribute("SameSite", configUtil.sameSiteValue)
         }
         response.addCookie(cookie)
 
@@ -98,10 +100,10 @@ class AuthController(
         val token = jwtUtil.generate(newUser.appUserEmail)
         val cookie = Cookie("jwt", token).apply {
             isHttpOnly = true
-            secure = false
+            secure = configUtil.secured
             path = "/"
             maxAge = jwtUtil.expirationSeconds.toInt()
-            setAttribute("SameSite", "Strict")
+            setAttribute("SameSite", configUtil.sameSiteValue)
         }
         response.addCookie(cookie)
 
@@ -120,10 +122,10 @@ class AuthController(
     fun logout(response: HttpServletResponse): MessageResponse {
         val cookie = Cookie("jwt", null).apply {
             isHttpOnly = true
-            secure = false
+            secure = configUtil.secured
             path = "/"
             maxAge = 0
-            setAttribute("SameSite", "Strict")
+            setAttribute("SameSite", configUtil.sameSiteValue)
         }
         response.addCookie(cookie)
         return MessageResponse("Logged out")

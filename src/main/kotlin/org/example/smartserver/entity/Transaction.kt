@@ -101,7 +101,11 @@ data class TransactionItem(
     val totalPrice: BigDecimal,
 
     @Column(name = "cost_price_at_sale", precision = 19, scale = 2)
-    val costPriceAtSale: BigDecimal
+    val costPriceAtSale: BigDecimal,
+
+    // ✅ NEW FIELD: store itemQuantityInPack to avoid N+1 queries during mapping
+    @Column(name = "pack_item_quantity", nullable = false)
+    val itemQuantityInPack: Int
 )
 
 enum class TransactionType {

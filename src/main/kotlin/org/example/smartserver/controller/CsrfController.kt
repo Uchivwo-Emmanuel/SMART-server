@@ -1,6 +1,7 @@
 // src/main/kotlin/org/example/smartserver/controller/CsrfController.kt
 package org.example.smartserver.controller
 
+import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.ResponseEntity
 import org.springframework.security.web.csrf.CsrfToken
 import org.springframework.web.bind.annotation.GetMapping
@@ -11,10 +12,10 @@ class CsrfController {
 
     // Kotlin controller
     @GetMapping("/api/csrf")
-    fun csrfToken(csrf: CsrfToken): ResponseEntity<Map<String, String>> {
-        // This forces Spring to set the XSRF-TOKEN cookie
-        return ResponseEntity.ok(
-            mapOf("token" to csrf.token, "headerName" to csrf.headerName)
-        )
+    fun csrfToken(csrf: CsrfToken, response: HttpServletResponse): ResponseEntity<Void> {
+        // Ensure cookie is set (via Spring's repo)
+        // AND send token in header for JS access
+        response.setHeader(csrf.headerName, csrf.token)
+        return ResponseEntity.ok().build()
     }
 }

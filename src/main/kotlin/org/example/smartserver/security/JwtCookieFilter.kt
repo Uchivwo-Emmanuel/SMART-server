@@ -2,9 +2,9 @@
 package org.example.smartserver.security
 
 import jakarta.servlet.FilterChain
-import jakarta.servlet.http.Cookie
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.example.smartserver.configUtil.ConfigUtility
 import org.springframework.http.HttpStatus
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.SimpleGrantedAuthority
@@ -18,7 +18,8 @@ import org.springframework.web.filter.OncePerRequestFilter
  */
 @Component
 class JwtCookieFilter(
-    private val jwtUtil: JwtUtil
+    private val jwtUtil: JwtUtil,
+    private val config: ConfigUtility
 ) : OncePerRequestFilter() {
 
     companion object {
@@ -26,12 +27,14 @@ class JwtCookieFilter(
         private val SKIP_PATHS = setOf(
             "/api/auth/login",
             "/api/auth/signup",
-            "/api/auth/logout"
+            "/api/auth/logout",
+            "/api/csrf"
         )
     }
 
-    override fun shouldNotFilter(request: HttpServletRequest): Boolean =
-        request.servletPath in SKIP_PATHS
+    override fun shouldNotFilter(request: HttpServletRequest): Boolean {
+        return request.method == "OPTIONS" || request.servletPath in SKIP_PATHS
+    }
 
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -43,11 +46,9 @@ class JwtCookieFilter(
 
         when {
             token.isNullOrBlank() -> {
-                // anonymous – continue
                 filterChain.doFilter(request, response)
             }
             jwtUtil.validate(token) -> {
-                // valid – build authentication
                 val email = jwtUtil.extractEmail(token)
                 val authorities = listOf(SimpleGrantedAuthority("ROLE_USER"))
                 val authentication = UsernamePasswordAuthenticationToken(
@@ -57,25 +58,29 @@ class JwtCookieFilter(
                 filterChain.doFilter(request, response)
             }
             else -> {
-                // invalid – clear cookie & send 401
                 clearJwtCookie(response)
                 response.sendError(
                     HttpStatus.UNAUTHORIZED.value(),
                     "Invalid or expired session"
                 )
-                // do NOT call filterChain after sendError
             }
         }
     }
 
     private fun clearJwtCookie(response: HttpServletResponse) {
-        val cookie = Cookie(JWT_COOKIE_NAME, null).apply {
-            path = "/"
-            maxAge = 0
-            isHttpOnly = true
-            secure = false // ← true in production with HTTPS
-            setAttribute("SameSite", "Strict")
+        // ✅ Use raw Set-Cookie header for full control
+        val cookieHeader = buildString {
+            append("$JWT_COOKIE_NAME=")
+            append("") // empty value
+            append("; Path=/")
+            append("; HttpOnly")
+            if (config.secured) {
+                append("; Secure")
+            }
+            // ✅ Explicitly set SameSite (config.sameSiteValue should be "None" in prod)
+            append("; SameSite=${config.sameSiteValue}")
+            append("; Max-Age=0")
         }
-        response.addCookie(cookie)
+        response.setHeader("Set-Cookie", cookieHeader)
     }
 }

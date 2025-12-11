@@ -72,7 +72,8 @@ class TransactionService(
                 quantitySold = itemRequest.quantity,
                 unitPrice = unitPrice,
                 totalPrice = itemSubtotal,
-                costPriceAtSale = pack.costPrice
+                costPriceAtSale = pack.costPrice,
+                itemQuantityInPack = pack.itemQuantityInPack
             )
 
             transactionItems.add(transactionItem)
@@ -174,7 +175,7 @@ class TransactionService(
     private fun validateOrderRequest(request: PlaceOrderRequest) {
         if (request.items.isEmpty()) throw IllegalArgumentException("At least one item is required")
 
-        when (request.paymentMethod) {
+        /*when (request.paymentMethod) {
             PaymentMethodDto.CREDIT_ACCOUNT,
             PaymentMethodDto.BANK_TRANSFER -> {
                 if (request.customerEmail.isNullOrBlank()) {
@@ -182,7 +183,7 @@ class TransactionService(
                 }
             }
             else -> {}
-        }
+        }*/
     }
 
     private fun validateDiscountPercentage(percentage: BigDecimal) {
@@ -240,14 +241,9 @@ class TransactionService(
             customerAddress = customerAddress,
             salesPersonEmail = salesPerson.fullName,
             items = items.map { item ->
-                // how many packs were sold?
-                val packEntity = itemRepository.findById(item.itemId)
-                    .orElse(null)
-                    ?.packs
-                    ?.find { it.id == item.packId }        // <- correct Pack entity
 
-                val qtyPerPack = packEntity?.itemQuantityInPack?.toLong() ?: 1L
-                val packsSold = item.quantitySold / qtyPerPack
+                val qtyPerPack = item.itemQuantityInPack.toLong()
+                val packsSold = if (qtyPerPack > 0) item.quantitySold / qtyPerPack else 0L
 
                 TransactionItemResponse(
                     id = item.packId,               // unique per line
